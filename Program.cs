@@ -140,21 +140,39 @@ builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 
 // Forgot password (every account). The reset link is built from configuration, never from request headers.
-builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
+
+
+builder.Services.Configure<ResendOptions>(
+    builder.Configuration.GetSection(ResendOptions.SectionName));
+
 builder.Services.AddOptions<PasswordResetOptions>()
     .Bind(builder.Configuration.GetSection(PasswordResetOptions.SectionName))
     .PostConfigure(reset =>
     {
         if (string.IsNullOrWhiteSpace(reset.ResetPageBaseUrl))
-            reset.ResetPageBaseUrl = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()?.FirstOrDefault();
+            reset.ResetPageBaseUrl = builder.Configuration
+                .GetSection("Cors:AllowedOrigins")
+                .Get<string[]>()?.FirstOrDefault();
     });
+
 builder.Services.AddSingleton<ChannelEmailQueue>();
-builder.Services.AddSingleton<IEmailQueue>(sp => sp.GetRequiredService<ChannelEmailQueue>());
+builder.Services.AddSingleton<IEmailQueue>(
+    sp => sp.GetRequiredService<ChannelEmailQueue>());
+
+builder.Services.AddHttpClient<ResendEmailSender>();
+
 builder.Services.AddSingleton<IEmailSender>(sp =>
-    string.IsNullOrWhiteSpace(sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<EmailOptions>>().Value.Host)
-        ? ActivatorUtilities.CreateInstance<LoggingEmailSender>(sp)
-        : ActivatorUtilities.CreateInstance<SmtpEmailSender>(sp));
+{
+    var resendOptions = sp.GetRequiredService<
+        Microsoft.Extensions.Options.IOptions<ResendOptions>>().Value;
+
+    return !string.IsNullOrWhiteSpace(resendOptions.ApiKey)
+        ? sp.GetRequiredService<ResendEmailSender>()
+        : ActivatorUtilities.CreateInstance<LoggingEmailSender>(sp);
+});
+
 builder.Services.AddHostedService<EmailDispatchService>();
+
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<IRoleManagementService, RoleManagementService>();
 builder.Services.AddScoped<IStaffAccountService, StaffAccountService>();
