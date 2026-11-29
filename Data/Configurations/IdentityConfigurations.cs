@@ -51,6 +51,9 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.HasIndex(u => u.Email).IsUnique();
 
+        builder.Property(u => u.PasswordResetTokenHash).HasMaxLength(64);
+        builder.HasIndex(u => u.PasswordResetTokenHash).IsUnique().HasFilter("\"PasswordResetTokenHash\" IS NOT NULL");
+
         builder.HasOne(u => u.Role).WithMany(r => r.Users)
             .HasForeignKey(u => u.RoleId).OnDelete(DeleteBehavior.Restrict);
 

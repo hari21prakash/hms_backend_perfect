@@ -89,3 +89,26 @@ public sealed class AuthSession(
     public DateTime RefreshTokenExpiresAt { get; } = refreshTokenExpiresAt;
     internal Models.RefreshToken RefreshTokenEntity { get; } = refreshTokenEntity;
 }
+
+/// <summary>Step 1 of "forgot password": the account's e-mail address.</summary>
+public class ForgotPasswordRequest
+{
+    [Required, EmailAddress, StringLength(256)]
+    public string Email { get; set; } = string.Empty;
+}
+
+/// <summary>Step 2: the token from the e-mailed link and the new password (same rules as sign-up).</summary>
+public class ResetPasswordRequest
+{
+    [Required, StringLength(200)]
+    public string Token { get; set; } = string.Empty;
+
+    [Required, MinLength(12), StringLength(72)]
+    public string NewPassword { get; set; } = string.Empty;
+
+    [Required, Compare(nameof(NewPassword))]
+    public string ConfirmPassword { get; set; } = string.Empty;
+}
+
+/// <summary>Which sign-in page the person should use next: "patient" or "staff". Only ever returned to someone holding a valid reset link.</summary>
+public record PasswordResetResultDto(string Portal);

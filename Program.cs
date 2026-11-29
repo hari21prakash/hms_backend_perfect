@@ -104,7 +104,17 @@ builder.Services.AddRateLimiter(options =>
 
     var bookingPermits = builder.Configuration.GetValue("RateLimiting:AmbulanceBookingPerTenMinutes", 6);
     var trackingPermits = builder.Configuration.GetValue("RateLimiting:AmbulanceTrackingPerMinute", 120);
+    var resetRequestPermits = builder.Configuration.GetValue("RateLimiting:PasswordResetRequestsPerFifteenMinutes", 5);
+    var resetConfirmPermits = builder.Configuration.GetValue("RateLimiting:PasswordResetConfirmationsPerFifteenMinutes", 10);
     static string ClientKey(HttpContext context) => context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    // "Forgot password" is anonymous: limit it per client IP so it cannot be used to flood inboxes or to guess reset tokens.
+    options.AddPolicy(HospitalManagement.Api.Controllers.PasswordResetRateLimits.Request, context => RateLimitPartition.GetFixedWindowLimiter(
+        ClientKey(context),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = resetRequestPermits, Window = TimeSpan.FromMinutes(15), QueueLimit = 0 }));
+    options.AddPolicy(HospitalManagement.Api.Controllers.PasswordResetRateLimits.Confirm, context => RateLimitPartition.GetFixedWindowLimiter(
+        ClientKey(context),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = resetConfirmPermits, Window = TimeSpan.FromMinutes(15), QueueLimit = 0 }));
 
     options.AddPolicy("ambulance-booking", context => RateLimitPartition.GetFixedWindowLimiter(
         ClientKey(context),
@@ -128,6 +138,24 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+
+// Forgot password (every account). The reset link is built from configuration, never from request headers.
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
+builder.Services.AddOptions<PasswordResetOptions>()
+    .Bind(builder.Configuration.GetSection(PasswordResetOptions.SectionName))
+    .PostConfigure(reset =>
+    {
+        if (string.IsNullOrWhiteSpace(reset.ResetPageBaseUrl))
+            reset.ResetPageBaseUrl = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()?.FirstOrDefault();
+    });
+builder.Services.AddSingleton<ChannelEmailQueue>();
+builder.Services.AddSingleton<IEmailQueue>(sp => sp.GetRequiredService<ChannelEmailQueue>());
+builder.Services.AddSingleton<IEmailSender>(sp =>
+    string.IsNullOrWhiteSpace(sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<EmailOptions>>().Value.Host)
+        ? ActivatorUtilities.CreateInstance<LoggingEmailSender>(sp)
+        : ActivatorUtilities.CreateInstance<SmtpEmailSender>(sp));
+builder.Services.AddHostedService<EmailDispatchService>();
+builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<IRoleManagementService, RoleManagementService>();
 builder.Services.AddScoped<IStaffAccountService, StaffAccountService>();
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));

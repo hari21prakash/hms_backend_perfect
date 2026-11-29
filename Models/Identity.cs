@@ -45,6 +45,13 @@ public class User : BaseEntity
     public bool IsActive { get; set; } = true;
     public DateTime? LastLoginAt { get; set; }
 
+    /// <summary>
+    /// SHA-256 (hex) of the one-time token e-mailed for a password reset; null when no reset is pending. Only the hash is stored, so a
+    /// database leak does not hand out working reset links. A new request replaces it, which invalidates the previous link.
+    /// </summary>
+    public string? PasswordResetTokenHash { get; set; }
+    public DateTime? PasswordResetExpiresAt { get; set; }
+
     public string FullName => $"{FirstName} {LastName}";
 
     public ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
