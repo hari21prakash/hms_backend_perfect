@@ -140,8 +140,7 @@ builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 
 // Forgot password (every account). The reset link is built from configuration, never from request headers.
-
-
+ // Forgot password email delivery using Resend API
 builder.Services.Configure<ResendOptions>(
     builder.Configuration.GetSection(ResendOptions.SectionName));
 
